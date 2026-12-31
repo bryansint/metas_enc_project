@@ -1,0 +1,50 @@
+<script>
+  function callServer(methodName) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    return new Promise(function (resolve, reject) {
+      const runner = google.script.run
+        .withSuccessHandler(function (res) {
+          if (res && res.ok === false) {
+            const rawErr = String(res.error || 'Error inesperado en el servidor.');
+            if (rawErr.indexOf('APP_CLOSED:') === 0) {
+              const closedMsg = rawErr.slice('APP_CLOSED:'.length).trim();
+              if (typeof window.showClosedScreen === 'function') {
+                window.showClosedScreen(closedMsg);
+              }
+              reject(new Error(closedMsg));
+              return;
+            }
+            reject(new Error(rawErr));
+            return;
+          }
+          resolve(res && Object.prototype.hasOwnProperty.call(res, 'data') ? res.data : res);
+        })
+        .withFailureHandler(function (err) {
+          reject(new Error(err && err.message ? err.message : String(err || 'Error de conexión.')));
+        });
+
+      runner[methodName].apply(runner, args);
+    });
+  }
+
+  window.Api = {
+    obtenerEstadoInicial: function (savedParticipantId) {
+      return callServer('obtenerEstadoInicial', savedParticipantId || '');
+    },
+    registrarOParticipante: function (nombre, existingParticipantId) {
+      return callServer('registrarOParticipante', nombre || '', existingParticipantId || '');
+    },
+    buscarVersiculoRVR1960: function (query) {
+      return callServer('buscarVersiculoRVR1960', query || '');
+    },
+    guardarMeta: function (payload) {
+      return callServer('guardarMeta', payload);
+    },
+    obtenerDetalleMeta: function (metaId) {
+      return callServer('obtenerDetalleMeta', metaId);
+    },
+    generarPdfMeta: function (metaId) {
+      return callServer('generarPdfMeta', metaId);
+    }
+  };
+</script>

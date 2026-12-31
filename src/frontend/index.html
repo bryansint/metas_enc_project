@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            colors: {
+              brand: {
+                50: '#eef2ff',
+                100: '#e0e7ff',
+                500: '#6366f1',
+                600: '#4f46e5',
+                700: '#4338ca'
+              },
+              faith: {
+                50: '#fffbeb',
+                100: '#fef3c7',
+                500: '#f59e0b',
+                600: '#d97706'
+              }
+            }
+          }
+        }
+      };
+    </script>
+    <?!= include('frontend/styles'); ?>
+  </head>
+  <body class="bg-slate-50 text-slate-800 antialiased selection:bg-brand-100 selection:text-brand-700">
+    <!-- Toast Container -->
+    <div id="toast-container" class="pointer-events-none fixed inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] z-50 mx-auto flex max-w-xl md:max-w-2xl flex-col gap-2 px-3 sm:px-4"></div>
+
+    <!-- Global Loading Overlay -->
+    <div id="global-loading-overlay" class="fixed inset-0 z-40 flex hidden items-center justify-center bg-slate-900/50 backdrop-blur-sm px-6">
+      <div class="flex w-full max-w-xs flex-col items-center gap-3 rounded-2xl bg-white p-6 text-center shadow-2xl">
+        <div class="h-10 w-10 animate-spin rounded-full border-4 border-brand-100 border-t-brand-600"></div>
+        <p id="global-loading-text" class="text-sm font-semibold text-slate-700">Guardando...</p>
+      </div>
+    </div>
+
+    <div class="mx-auto flex min-h-[100dvh] w-full max-w-xl md:max-w-2xl flex-col overflow-x-hidden bg-slate-50">
+      <!-- Compact Sticky Header -->
+      <header id="app-header" class="sticky top-0 z-30 border-b border-slate-200/80 bg-white/90 px-3 py-2.5 sm:px-6 sm:py-3 backdrop-blur-md">
+        <div class="flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-brand-600">Metas con Fe</p>
+            <h1 id="header-title" class="truncate text-sm font-bold text-slate-900">Encuentro de Amistad</h1>
+          </div>
+
+          <div id="header-user-controls" class="hidden flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              id="btn-nav-home"
+              type="button"
+              class="min-h-[36px] whitespace-nowrap rounded-full bg-brand-50 px-2.5 py-1.5 text-[11px] sm:text-xs font-semibold text-brand-700 active:scale-95 transition"
+            >
+              Mis Metas (<span id="header-metas-count">0</span>)
+            </button>
+            <button
+              id="btn-switch-user"
+              type="button"
+              title="Cambiar de persona"
+              class="flex min-h-[36px] items-center gap-1 rounded-full border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 active:scale-95 transition"
+            >
+              <span id="header-user-name" class="max-w-[70px] sm:max-w-[140px] truncate font-semibold text-slate-800"></span>
+              <span class="text-slate-400">⇄</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- Main Views -->
+      <main class="flex-1 px-3 py-4 sm:px-6 sm:py-6">
+        <!-- 1. Loading Splash -->
+        <section id="view-loading" class="flex min-h-[65vh] flex-col items-center justify-center text-center">
+          <div class="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-2xl text-white shadow-lg shadow-brand-500/30">
+            ✨
+          </div>
+          <h2 class="text-lg font-bold text-slate-900">Preparando tus Metas con Fe</h2>
+          <p class="mt-1 text-sm text-slate-500">Conectando con tu Encuentro de Amistad...</p>
+          <div class="mt-5 h-7 w-7 animate-spin rounded-full border-[3px] border-brand-100 border-t-brand-600"></div>
+        </section>
+
+        <!-- 2. Closed View (APP_ACTIVA = FALSE) -->
+        <section id="view-closed" class="hidden fade-slide-in py-8">
+          <div class="rounded-3xl border border-amber-200 bg-white p-6 text-center shadow-sm">
+            <div class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-faith-100 text-3xl">
+              🙏
+            </div>
+            <span class="inline-block rounded-full bg-faith-100 px-3 py-1 text-xs font-bold uppercase tracking-wide text-amber-800">
+              Hebreos 11:6
+            </span>
+            <h2 class="mt-3 text-xl font-extrabold text-slate-900">¡Gracias por participar!</h2>
+            <p id="closed-message" class="mt-3 text-sm leading-relaxed text-slate-600"></p>
+          </div>
+        </section>
+
+        <!-- 3. Welcome / Identification View -->
+        <section id="view-welcome" class="hidden fade-slide-in space-y-5">
+          <div class="rounded-3xl bg-gradient-to-br from-brand-600 via-indigo-600 to-violet-600 p-6 text-white shadow-lg shadow-brand-500/20">
+            <span class="inline-block rounded-full bg-white/20 px-3 py-1 text-[11px] font-bold uppercase tracking-wider">
+              Hebreos 11:6
+            </span>
+            <h2 class="mt-3 text-2xl font-extrabold leading-tight">
+              ¡Bienvenido a tus Metas con Fe!
+            </h2>
+            <p class="mt-2 text-sm leading-relaxed text-indigo-100">
+              "Nadie puede agradar a Dios si no tiene Fe". Hoy vamos a construir metas claras, creyendo la Palabra y trazando pasos prácticos.
+            </p>
+          </div>
+
+          <form id="welcome-form" class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">
+            <div>
+              <label for="input-participant-name" class="block text-sm font-bold text-slate-800">
+                ¿Cómo te llamas?
+              </label>
+              <p class="mt-0.5 text-xs text-slate-500">
+                Solo te lo pediremos esta vez para guardar tus metas en tu móvil.
+              </p>
+              <input
+                id="input-participant-name"
+                type="text"
+                required
+                minlength="2"
+                maxlength="60"
+                autocomplete="name"
+                placeholder="Ej. Lucas Martínez"
+                class="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3.5 text-base font-medium text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15"
+              />
+            </div>
+
+            <button
+              type="submit"
+              class="min-h-[44px] w-full rounded-2xl bg-brand-600 px-5 py-3.5 text-base font-bold text-white shadow-md shadow-brand-500/25 active:scale-[0.99] transition hover:bg-brand-700"
+            >
+              ¡Empezar mis metas! →
+            </button>
+          </form>
+
+          <div id="existing-users-wrapper" class="rounded-2xl border border-slate-200 bg-white p-4">
+            <button
+              id="btn-toggle-existing-users"
+              type="button"
+              class="flex min-h-[36px] w-full items-center justify-between text-left text-sm font-semibold text-brand-700"
+            >
+              <span>📱 ¿Ya entraste antes desde otro móvil?</span>
+              <span id="existing-users-chevron" class="text-xs text-slate-400">Ver lista</span>
+            </button>
+
+            <div id="existing-users-panel" class="hidden mt-3 space-y-2.5 border-t border-slate-100 pt-3">
+              <input
+                id="input-search-existing"
+                type="text"
+                placeholder="Buscar tu nombre..."
+                class="min-h-[44px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base sm:text-sm focus:border-brand-500 focus:bg-white focus:outline-none"
+              />
+              <div id="existing-users-list" class="custom-scroll touch-scroll max-h-44 space-y-1.5 overflow-y-auto"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. Home / My Goals View -->
+        <section id="view-home" class="hidden fade-slide-in space-y-5">
+          <div class="flex items-center justify-between gap-3">
+            <div>
+              <h2 class="text-xl font-extrabold text-slate-900">
+                ¡Hola, <span id="home-user-name" class="text-brand-600"></span>!
+              </h2>
+              <p class="text-xs text-slate-500">Tus metas con base bíblica y plan de acción</p>
+            </div>
+          </div>
+
+          <!-- Unsaved Draft Banner -->
+          <div id="home-draft-banner" class="hidden rounded-2xl border border-amber-200 bg-faith-50 p-4 shadow-sm">
+            <p class="text-sm font-bold text-amber-900">Tienes una meta en progreso sin guardar</p>
+            <p class="mt-0.5 text-xs text-amber-800">¿Quieres continuar donde la dejaste?</p>
+            <div class="mt-3 flex gap-2">
+              <button
+                id="btn-resume-draft"
+                type="button"
+                class="min-h-[44px] flex-1 rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-white active:scale-95 transition"
+              >
+                Continuar borrador
+              </button>
+              <button
+                id="btn-discard-draft"
+                type="button"
+                class="min-h-[44px] rounded-xl border border-amber-300 bg-white px-3 py-2 text-xs font-semibold text-amber-800 active:scale-95 transition"
+              >
+                Descartar
+              </button>
+            </div>
+          </div>
+
+          <button
+            id="btn-new-meta"
+            type="button"
+            class="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-r from-brand-600 to-indigo-600 px-5 py-4 text-base font-bold text-white shadow-lg shadow-brand-500/25 active:scale-[0.99] transition"
+          >
+            <span class="text-xl leading-none">+</span>
+            <span>Crear nueva meta</span>
+          </button>
+
+          <div class="space-y-3">
+            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500">Mis Metas Guardadas</h3>
+            <div id="home-metas-list" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+          </div>
+        </section>
+
+        <!-- 5. 7-Step Wizard + Final Summary View -->
+        <section id="view-wizard" class="hidden flex flex-col pb-4 sm:pb-8">
+          <!-- Progress Header -->
+          <div id="wizard-progress-header" class="mb-4 rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span id="wizard-step-badge" class="rounded-full bg-brand-50 px-2.5 py-0.5 text-brand-700">Fase 1 de 7</span>
+              <span id="wizard-step-short" class="text-slate-500">Tu Meta y Área</span>
+            </div>
+            <div class="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-slate-100">
+              <div id="wizard-progress-bar" class="progress-fill h-full rounded-full bg-gradient-to-r from-brand-500 to-amber-500" style="width: 14%"></div>
+            </div>
+          </div>
+
+          <!-- Dynamic Step Content -->
+          <div id="wizard-step-container" class="fade-slide-in"></div>
+
+          <!-- Sticky Bottom Wizard Navigation -->
+          <div id="wizard-nav-bar" class="sticky bottom-0 z-20 -mx-3 mt-5 border-t border-slate-200 bg-white/95 px-3 pt-3 safe-bottom-pad backdrop-blur-md sm:-mx-6 sm:px-6 sm:rounded-b-3xl">
+            <div class="mx-auto flex max-w-xl md:max-w-2xl items-center gap-2.5">
+              <button
+                id="btn-wizard-prev"
+                type="button"
+                class="min-h-[46px] rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm font-bold text-slate-700 active:scale-95 transition"
+              >
+                ← Atrás
+              </button>
+              <button
+                id="btn-wizard-return-summary"
+                type="button"
+                class="hidden min-h-[46px] flex-1 rounded-2xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-md shadow-emerald-500/20 active:scale-95 transition"
+              >
+                ✓ Volver al Resumen
+              </button>
+              <button
+                id="btn-wizard-next"
+                type="button"
+                class="min-h-[46px] flex-1 rounded-2xl bg-brand-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-brand-500/25 active:scale-95 transition"
+              >
+                Siguiente →
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <?!= include('frontend/js_state'); ?>
+    <?!= include('frontend/js_api'); ?>
+    <?!= include('frontend/js_components'); ?>
+    <?!= include('frontend/js_wizard'); ?>
+  </body>
+</html>

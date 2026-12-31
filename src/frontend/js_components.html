@@ -1,0 +1,164 @@
+<script>
+  const MESES_CORTOS_ES = [
+    'ene', 'feb', 'mar', 'abr', 'may', 'jun',
+    'jul', 'ago', 'sep', 'oct', 'nov', 'dic'
+  ];
+
+  function escapeHtml(str) {
+    return String(str === undefined || str === null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function showToast(message, type) {
+    const container = document.getElementById('toast-container');
+    if (!container) return;
+
+    const kind = type || 'info';
+    const stylesByType = {
+      success: 'bg-emerald-600 text-white border-emerald-500',
+      error: 'bg-rose-600 text-white border-rose-500',
+      info: 'bg-indigo-600 text-white border-indigo-500'
+    };
+
+    const toast = document.createElement('div');
+    toast.className =
+      'fade-slide-in pointer-events-auto rounded-xl border px-4 py-3 text-sm font-medium shadow-lg ' +
+      (stylesByType[kind] || stylesByType.info);
+    toast.textContent = message;
+    container.appendChild(toast);
+
+    setTimeout(function () {
+      toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+      setTimeout(function () {
+        if (toast.parentNode) {
+          toast.parentNode.removeChild(toast);
+        }
+      }, 300);
+    }, 3400);
+  }
+
+  function setGlobalLoading(isLoading, message) {
+    const overlay = document.getElementById('global-loading-overlay');
+    const textEl = document.getElementById('global-loading-text');
+    if (!overlay) return;
+    if (textEl) {
+      textEl.textContent = message || 'Cargando...';
+    }
+    overlay.classList.toggle('hidden', !isLoading);
+  }
+
+  function compressImageFile(file, maxSide, quality) {
+    const targetSide = maxSide || 960;
+    const targetQuality = quality || 0.78;
+
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+        reject(new Error('El archivo seleccionado no es una imagen válida.'));
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const img = new Image();
+        img.onload = function () {
+          let width = img.width;
+          let height = img.height;
+          if (width > height && width > targetSide) {
+            height = Math.round((height * targetSide) / width);
+            width = targetSide;
+          } else if (height >= width && height > targetSide) {
+            width = Math.round((width * targetSide) / height);
+            height = targetSide;
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const dataUrl = canvas.toDataURL('image/jpeg', targetQuality);
+          resolve({
+            dataUrl: dataUrl,
+            name: file.name || 'visualizacion.jpg'
+          });
+        };
+        img.onerror = function () {
+          reject(new Error('No pudimos procesar la imagen seleccionada.'));
+        };
+        img.src = ev.target.result;
+      };
+      reader.onerror = function () {
+        reject(new Error('Error leyendo la imagen del dispositivo.'));
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function downloadBase64Pdf(base64, fileName) {
+    const binary = atob(base64);
+    const len = binary.length;
+    const bytes = new Uint8Array(len);
+    for (let i = 0; i < len; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = fileName || 'Mi_Meta.pdf';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+
+    const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent);
+    if (isIos) {
+      window.open(url, '_blank');
+    }
+
+    setTimeout(function () {
+      URL.revokeObjectURL(url);
+    }, isIos ? 10000 : 2000);
+  }
+
+  function formatDatePretty(isoDate) {
+    const clean = String(isoDate || '').trim();
+    const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return clean || 'Sin fecha';
+    const monthIdx = parseInt(match[2], 10) - 1;
+    const day = parseInt(match[3], 10);
+    if (monthIdx < 0 || monthIdx > 11) return clean;
+    return day + ' ' + MESES_CORTOS_ES[monthIdx] + ' ' + match[1];
+  }
+
+  function showView(viewId) {
+    const views = ['view-loading', 'view-closed', 'view-welcome', 'view-home', 'view-wizard'];
+    for (let i = 0; i < views.length; i++) {
+      const el = document.getElementById(views[i]);
+      if (el) {
+        el.classList.toggle('hidden', views[i] !== viewId);
+      }
+    }
+  }
+
+  function showClosedScreen(message) {
+    const msgEl = document.getElementById('closed-message');
+    if (msgEl) {
+      msgEl.textContent =
+        message ||
+        AppState.cierreMensaje ||
+        'El Encuentro de Amistad ha finalizado la creación de metas por hoy. ¡Nos vemos pronto!';
+    }
+    const headerControls = document.getElementById('header-user-controls');
+    if (headerControls) {
+      headerControls.classList.add('hidden');
+    }
+    showView('view-closed');
+  }
+
+  window.showClosedScreen = showClosedScreen;
+</script>

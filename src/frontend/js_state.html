@@ -1,0 +1,144 @@
+<script>
+  const USER_STORAGE_KEY = 'metas_encuentro_user_v1';
+  const DRAFT_STORAGE_KEY = 'metas_encuentro_draft_v1';
+
+  function createEmptyDraft() {
+    return {
+      metaId: '',
+      area: '',
+      titulo: '',
+      declaracion: '',
+      versiculoCita: '',
+      versiculoTexto: '',
+      versiculoPersonalizado: '',
+      fechaLimite: '',
+      pasos: [],
+      imagenes: [],
+      oracion: '',
+      saved: false
+    };
+  }
+
+  const AppState = {
+    active: true,
+    tituloEncuentro: 'Encuentro de Amistad — Metas con Fe',
+    cierreMensaje: '',
+    areas: [],
+    catalogoVersiculos: [],
+    participantes: [],
+    user: null,
+    metas: [],
+    currentStep: 1,
+    editingReturnToSummary: false,
+    verseTab: 'catalogo',
+    verseFilterArea: '',
+    draft: createEmptyDraft()
+  };
+
+  function loadSavedUser() {
+    try {
+      const raw = localStorage.getItem(USER_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && parsed.participantId ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function saveUser(user) {
+    AppState.user = user || null;
+    try {
+      if (user && user.participantId) {
+        localStorage.setItem(
+          USER_STORAGE_KEY,
+          JSON.stringify({
+            participantId: user.participantId,
+            nombre: user.nombre
+          })
+        );
+      } else {
+        localStorage.removeItem(USER_STORAGE_KEY);
+      }
+    } catch (err) {
+      // Ignorar si almacenamiento local no disponible
+    }
+  }
+
+  function clearSavedUser() {
+    AppState.user = null;
+    AppState.metas = [];
+    try {
+      localStorage.removeItem(USER_STORAGE_KEY);
+    } catch (err) {
+      // Ignorar error de almacenamiento
+    }
+  }
+
+  function saveDraftLocal() {
+    if (!AppState.user || !AppState.user.participantId) return;
+    const payload = {
+      participantId: AppState.user.participantId,
+      currentStep: AppState.currentStep,
+      draft: AppState.draft
+    };
+    try {
+      localStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(payload));
+    } catch (err) {
+      // Si las imágenes exceden la cuota de localStorage, guardar borrador sin dataUrl pesados
+      try {
+        const lightDraft = Object.assign({}, AppState.draft, {
+          imagenes: (AppState.draft.imagenes || [])
+            .filter(function (img) {
+              return Boolean(img.fileId);
+            })
+            .map(function (img) {
+              return { fileId: img.fileId, name: img.name || '' };
+            })
+        });
+        localStorage.setItem(
+          DRAFT_STORAGE_KEY,
+          JSON.stringify({
+            participantId: AppState.user.participantId,
+            currentStep: AppState.currentStep,
+            draft: lightDraft
+          })
+        );
+      } catch (innerErr) {
+        // Ignorar si persiste el límite de almacenamiento
+      }
+    }
+  }
+
+  function loadDraftLocal(participantId) {
+    try {
+      const raw = localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !parsed.draft || parsed.participantId !== participantId) {
+        return null;
+      }
+      const d = parsed.draft;
+      const hasContent = Boolean(
+        d.titulo || d.area || d.declaracion || d.versiculoCita || d.fechaLimite || (d.pasos && d.pasos.length) || d.oracion
+      );
+      if (!hasContent || d.saved) {
+        return null;
+      }
+      return {
+        currentStep: Number(parsed.currentStep) || 1,
+        draft: Object.assign(createEmptyDraft(), d)
+      };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function clearDraftLocal() {
+    try {
+      localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch (err) {
+      // Ignorar error de almacenamiento
+    }
+  }
+</script>

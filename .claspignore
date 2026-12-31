@@ -1,0 +1,19 @@
+# --- CONFIGURACIÓN DE CLASP ---
+.clasp.json
+.claspignore
+.env
+
+# --- CARPETAS LOCALES (NO SUBIR A APPS SCRIPT) ---
+.agent/**
+docs/**
+scripts/**
+node_modules/**
+
+# --- ARCHIVOS LOCALES ---
+*.md
+package.json
+package-lock.json
+
+# --- CARPETA DE CÓDIGO FUENTE ---
+# Aseguramos que solo se suba lo que hay en src/
+!src/**

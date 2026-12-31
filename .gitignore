@@ -1,0 +1,10 @@
+# Sistema operativo y temporales
+Thumbs.db
+.DS_Store
+*.log
+
+# Dependencias locales
+node_modules/
+
+# Variables de entorno y secretos locales
+.env

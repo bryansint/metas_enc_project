@@ -1,0 +1,1523 @@
+<script>
+  const MAX_IMAGES_PER_META = 2;
+  const MESES_PASOS = [
+    'Sin mes fijo',
+    'Cada semana',
+    'Enero',
+    'Febrero',
+    'Marzo',
+    'Abril',
+    'Mayo',
+    'Junio',
+    'Julio',
+    'Agosto',
+    'Septiembre',
+    'Octubre',
+    'Noviembre',
+    'Diciembre'
+  ];
+
+  function markDraftDirty() {
+    AppState.draft.saved = false;
+    saveDraftLocal();
+  }
+
+  function updateHeaderUi() {
+    const titleEl = document.getElementById('header-title');
+    if (titleEl) {
+      titleEl.textContent = AppState.tituloEncuentro || 'Encuentro de Amistad';
+    }
+
+    const controlsEl = document.getElementById('header-user-controls');
+    const nameEl = document.getElementById('header-user-name');
+    const countEl = document.getElementById('header-metas-count');
+
+    if (AppState.user && AppState.user.participantId) {
+      if (controlsEl) controlsEl.classList.remove('hidden');
+      if (nameEl) nameEl.textContent = AppState.user.nombre;
+      if (countEl) countEl.textContent = String(AppState.metas.length);
+    } else if (controlsEl) {
+      controlsEl.classList.add('hidden');
+    }
+  }
+
+  function computeQuickDate(monthsToAdd, endOfYear) {
+    const now = new Date();
+    let target;
+    if (endOfYear) {
+      target = new Date(now.getFullYear(), 11, 31);
+    } else {
+      target = new Date(now.getFullYear(), now.getMonth() + monthsToAdd, now.getDate());
+    }
+    const y = target.getFullYear();
+    const m = String(target.getMonth() + 1).padStart(2, '0');
+    const d = String(target.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function getAreaIcon(area) {
+    const icons = {
+      'Salud Divina': '💚',
+      'Prosperidad': '🌱',
+      'Ministerio y Encuentro': '🔥',
+      'Amor Incondicional y Perdón': '🤍',
+      'Fe y Crecimiento Espiritual': '✨',
+      'Familia Bendita': '🏡',
+      'Semillas de Salvación': '🕊️',
+      'Conexión con los Dones (Padres Espirituales)': '🙏',
+      'Estudios / Personal': '📚'
+    };
+    return icons[area] || '🎯';
+  }
+
+  // =========================================================
+  // Renderizadores de las 7 Fases del Wizard
+  // =========================================================
+
+  function renderStep1_TituloArea(container) {
+    const d = AppState.draft;
+    const areasHtml = AppState.areas
+      .map(function (area) {
+        const selected = d.area === area;
+        const cls = selected
+          ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
+          : 'border-slate-200 bg-white text-slate-700 hover:border-brand-300';
+        return (
+          '<button type="button" data-area="' +
+          escapeHtml(area) +
+          '" class="area-chip flex min-h-[44px] w-full items-center justify-start gap-2 rounded-2xl border px-3.5 py-2.5 text-left text-xs font-bold break-words transition active:scale-95 ' +
+          cls +
+          '">' +
+          '<span class="shrink-0">' +
+          getAreaIcon(area) +
+          '</span>' +
+          '<span class="break-words">' +
+          escapeHtml(area) +
+          '</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    container.innerHTML =
+      '<div class="space-y-5 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">1. ¿Cuál es tu meta y en qué área?</h2>' +
+      '<p class="mt-1 text-xs text-slate-500">Ponle un nombre claro y elige el área que mejor la represente.</p>' +
+      '</div>' +
+      '<div>' +
+      '<label for="step1-titulo" class="block text-xs font-bold uppercase tracking-wide text-slate-600">Nombre de tu meta</label>' +
+      '<input id="step1-titulo" type="text" maxlength="120" value="' +
+      escapeHtml(d.titulo) +
+      '" placeholder="Ej. Aprobar todas mis asignaturas / Mejorar con mis padres" ' +
+      'class="mt-1.5 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-900 placeholder:font-normal placeholder:text-slate-400 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15" />' +
+      '</div>' +
+      '<div>' +
+      '<span class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-2">Área de tu meta</span>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">' +
+      areasHtml +
+      '</div>' +
+      '</div>' +
+      '</div>';
+
+    const titleInput = document.getElementById('step1-titulo');
+    titleInput.addEventListener('input', function () {
+      AppState.draft.titulo = titleInput.value;
+      markDraftDirty();
+    });
+
+    const chips = container.querySelectorAll('.area-chip');
+    for (let i = 0; i < chips.length; i++) {
+      chips[i].addEventListener('click', function () {
+        AppState.draft.area = this.getAttribute('data-area') || '';
+        AppState.verseFilterArea = AppState.draft.area;
+        markDraftDirty();
+        renderStep1_TituloArea(container);
+      });
+    }
+  }
+
+  function renderStep2_Declaracion(container) {
+    const d = AppState.draft;
+    const starters = ['Tengo...', 'Soy...', 'Disfruto...'];
+    const startersHtml = starters
+      .map(function (prefix) {
+        return (
+          '<button type="button" data-prefix="' +
+          escapeHtml(prefix) +
+          '" class="prefix-chip rounded-full border border-amber-300 bg-faith-50 px-3 py-1.5 text-xs font-bold text-amber-800 active:scale-95 transition">' +
+          '+ "' +
+          escapeHtml(prefix) +
+          '"' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">2. Tu Declaración de Fe</h2>' +
+      '<div class="mt-2 rounded-2xl border border-amber-200 bg-faith-50 p-3 text-xs leading-relaxed text-amber-900">' +
+      '<strong>Clave de fe:</strong> Escríbela en <strong>tiempo presente</strong>, como si ya la tuvieras hoy (por ejemplo: <em>«Tengo notas excelentes y paz en mi familia...»</em>).' +
+      '</div>' +
+      '</div>' +
+      '<div class="flex flex-wrap gap-2">' +
+      startersHtml +
+      '</div>' +
+      '<div>' +
+      '<textarea id="step2-declaracion" rows="4" placeholder="Escribe tu declaración en presente: Tengo..." ' +
+      'class="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base sm:text-sm leading-relaxed text-slate-900 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15">' +
+      escapeHtml(d.declaracion) +
+      '</textarea>' +
+      '</div>' +
+      '</div>';
+
+    const textarea = document.getElementById('step2-declaracion');
+    textarea.addEventListener('input', function () {
+      AppState.draft.declaracion = textarea.value;
+      markDraftDirty();
+    });
+
+    const prefixBtns = container.querySelectorAll('.prefix-chip');
+    for (let i = 0; i < prefixBtns.length; i++) {
+      prefixBtns[i].addEventListener('click', function () {
+        const cleanPrefix = (this.getAttribute('data-prefix') || '').replace(/\.\.\.$/, '') + ' ';
+        const current = textarea.value.trim();
+        textarea.value = current ? cleanPrefix + current : cleanPrefix;
+        AppState.draft.declaracion = textarea.value;
+        markDraftDirty();
+        textarea.focus();
+      });
+    }
+  }
+
+  function renderSelectedVerseBox() {
+    const d = AppState.draft;
+    if (!d.versiculoCita && !d.versiculoTexto) {
+      return (
+        '<div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-3.5 text-center text-xs text-slate-500">' +
+        'Aún no has elegido un versículo. Selecciona una semilla arriba o busca una cita.' +
+        '</div>'
+      );
+    }
+    return (
+      '<div class="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">' +
+      '<div class="flex items-center justify-between gap-2">' +
+      '<span class="text-xs font-extrabold uppercase tracking-wide text-emerald-800">✓ Versículo elegido</span>' +
+      '<span class="rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-900">' +
+      escapeHtml(d.versiculoCita) +
+      '</span>' +
+      '</div>' +
+      '<p class="text-xs leading-relaxed text-slate-700 break-words">"' +
+      escapeHtml(d.versiculoTexto) +
+      '"</p>' +
+      '<div>' +
+      '<label for="step3-custom-confession" class="block text-[11px] font-bold uppercase tracking-wide text-brand-700">' +
+      'Mi confesión en 1ª persona (opcional / editable)' +
+      '</label>' +
+      '<textarea id="step3-custom-confession" rows="2" placeholder="Ej. Todo lo puedo en Cristo que me fortalece..." ' +
+      'class="mt-1 w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-base sm:text-sm text-slate-800 focus:border-brand-500 focus:outline-none">' +
+      escapeHtml(d.versiculoPersonalizado) +
+      '</textarea>' +
+      '</div>' +
+      '</div>'
+    );
+  }
+
+  function renderStep3_Versiculo(container) {
+    const d = AppState.draft;
+    const activeTab = AppState.verseTab || 'catalogo';
+    const currentFilterArea = AppState.verseFilterArea || d.area || (AppState.areas[0] || '');
+
+    const areaOptionsHtml = AppState.areas
+      .map(function (area) {
+        const sel = area === currentFilterArea ? ' selected' : '';
+        return '<option value="' + escapeHtml(area) + '"' + sel + '>' + escapeHtml(area) + '</option>';
+      })
+      .join('');
+
+    const filteredVerses = AppState.catalogoVersiculos.filter(function (v) {
+      return !currentFilterArea || v.area === currentFilterArea;
+    });
+
+    const verseCardsHtml = filteredVerses
+      .map(function (v) {
+        const isPicked = d.versiculoCita === v.cita && d.versiculoTexto === v.texto;
+        const cardCls = isPicked ? 'border-emerald-500 bg-emerald-50/40 ring-2 ring-emerald-500/20' : 'border-slate-200 bg-white';
+        const btnCls = isPicked
+          ? 'bg-emerald-600 text-white'
+          : 'bg-brand-50 text-brand-700 hover:bg-brand-100';
+        return (
+          '<div class="rounded-2xl border p-3.5 space-y-2 ' +
+          cardCls +
+          '">' +
+          '<div class="flex flex-wrap items-center justify-between gap-2">' +
+          '<span class="text-xs font-extrabold text-slate-900 break-words">' +
+          escapeHtml(v.cita) +
+          '</span>' +
+          '<button type="button" data-verse-id="' +
+          escapeHtml(v.id) +
+          '" class="pick-verse-btn min-h-[36px] rounded-xl px-3 py-1.5 text-xs font-bold active:scale-95 transition ' +
+          btnCls +
+          '">' +
+          (isPicked ? '✓ Elegido' : 'Elegir este') +
+          '</button>' +
+          '</div>' +
+          '<p class="text-xs leading-relaxed text-slate-600 break-words">"' +
+          escapeHtml(v.texto) +
+          '"</p>' +
+          '<p class="rounded-xl bg-indigo-50/70 px-3 py-2 text-xs italic text-indigo-900 break-words">' +
+          '<strong>Confesión:</strong> ' +
+          escapeHtml(v.personalizado) +
+          '</p>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    const tabCatalogoBtnCls =
+      activeTab === 'catalogo' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900';
+    const tabBuscarBtnCls =
+      activeTab === 'buscar' ? 'bg-brand-600 text-white shadow-sm' : 'text-slate-600 hover:text-slate-900';
+
+    const tabBodyHtml =
+      activeTab === 'catalogo'
+        ? '<div class="space-y-3">' +
+          '<div>' +
+          '<label for="step3-area-filter" class="block text-xs font-bold text-slate-600 mb-1">Filtrar semillas por área:</label>' +
+          '<select id="step3-area-filter" class="min-h-[44px] w-full rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 text-base sm:text-sm font-semibold text-slate-800 focus:border-brand-500 focus:outline-none">' +
+          areaOptionsHtml +
+          '</select>' +
+          '</div>' +
+          '<div class="custom-scroll touch-scroll max-h-[48dvh] sm:max-h-80 space-y-2.5 overflow-y-auto pr-1">' +
+          verseCardsHtml +
+          '</div>' +
+          '</div>'
+        : '<div class="space-y-3">' +
+          '<div class="flex flex-col sm:flex-row gap-2">' +
+          '<input id="step3-bible-query" type="text" placeholder="Ej. Filipenses 4:13 o Salmos 23:1" ' +
+          'class="w-full sm:flex-1 min-w-0 min-h-[44px] rounded-xl border border-slate-300 bg-slate-50 px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:border-brand-500 focus:bg-white focus:outline-none" />' +
+          '<button id="step3-btn-search" type="button" class="w-full sm:w-auto min-h-[44px] rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white active:scale-95 transition">Buscar</button>' +
+          '</div>' +
+          '<p id="step3-search-status" class="text-xs text-slate-500">Busca cualquier versículo en Reina-Valera 1960 o escríbelo manualmente abajo.</p>' +
+          '<div class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">' +
+          '<div>' +
+          '<label for="step3-manual-cita" class="block text-[11px] font-bold uppercase text-slate-600">Cita bíblica</label>' +
+          '<input id="step3-manual-cita" type="text" value="' +
+          escapeHtml(d.versiculoCita) +
+          '" placeholder="Ej. Filipenses 4:13" ' +
+          'class="mt-1 min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm font-semibold text-slate-900 focus:border-brand-500 focus:outline-none" />' +
+          '</div>' +
+          '<div>' +
+          '<label for="step3-manual-texto" class="block text-[11px] font-bold uppercase text-slate-600">Texto del versículo</label>' +
+          '<textarea id="step3-manual-texto" rows="3" placeholder="Pega o escribe el texto del versículo..." ' +
+          'class="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base sm:text-sm leading-relaxed text-slate-800 focus:border-brand-500 focus:outline-none">' +
+          escapeHtml(d.versiculoTexto) +
+          '</textarea>' +
+          '</div>' +
+          '</div>' +
+          '</div>';
+
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">3. Pon la Palabra en tu corazón</h2>' +
+      '<p class="mt-1 text-xs text-slate-500">Elige una semilla de fe del catálogo o busca cualquier cita en la Biblia (RVR1960).</p>' +
+      '</div>' +
+      '<div class="grid grid-cols-2 gap-1.5 rounded-2xl bg-slate-100 p-1">' +
+      '<button type="button" id="tab-verse-catalogo" class="rounded-xl px-3 py-2 text-xs font-bold transition ' +
+      tabCatalogoBtnCls +
+      '">🌱 Semillas del Área</button>' +
+      '<button type="button" id="tab-verse-buscar" class="rounded-xl px-3 py-2 text-xs font-bold transition ' +
+      tabBuscarBtnCls +
+      '">🔎 Buscar RVR1960</button>' +
+      '</div>' +
+      tabBodyHtml +
+      '<div id="step3-selected-preview">' +
+      renderSelectedVerseBox() +
+      '</div>' +
+      '</div>';
+
+    document.getElementById('tab-verse-catalogo').addEventListener('click', function () {
+      AppState.verseTab = 'catalogo';
+      renderStep3_Versiculo(container);
+    });
+    document.getElementById('tab-verse-buscar').addEventListener('click', function () {
+      AppState.verseTab = 'buscar';
+      renderStep3_Versiculo(container);
+    });
+
+    if (activeTab === 'catalogo') {
+      const areaSelect = document.getElementById('step3-area-filter');
+      areaSelect.addEventListener('change', function () {
+        AppState.verseFilterArea = areaSelect.value;
+        renderStep3_Versiculo(container);
+      });
+
+      const pickBtns = container.querySelectorAll('.pick-verse-btn');
+      for (let i = 0; i < pickBtns.length; i++) {
+        pickBtns[i].addEventListener('click', function () {
+          const vId = this.getAttribute('data-verse-id');
+          let found = null;
+          for (let j = 0; j < AppState.catalogoVersiculos.length; j++) {
+            if (AppState.catalogoVersiculos[j].id === vId) {
+              found = AppState.catalogoVersiculos[j];
+              break;
+            }
+          }
+          if (!found) return;
+          AppState.draft.versiculoCita = found.cita;
+          AppState.draft.versiculoTexto = found.texto;
+          AppState.draft.versiculoPersonalizado = found.personalizado;
+          markDraftDirty();
+          showToast('Versículo seleccionado: ' + found.cita, 'success');
+          renderStep3_Versiculo(container);
+        });
+      }
+    } else {
+      const queryInput = document.getElementById('step3-bible-query');
+      const searchBtn = document.getElementById('step3-btn-search');
+      const statusEl = document.getElementById('step3-search-status');
+      const manualCita = document.getElementById('step3-manual-cita');
+      const manualTexto = document.getElementById('step3-manual-texto');
+
+      const syncManualToPreview = function () {
+        AppState.draft.versiculoCita = manualCita.value.trim();
+        AppState.draft.versiculoTexto = manualTexto.value.trim();
+        markDraftDirty();
+        const previewEl = document.getElementById('step3-selected-preview');
+        if (previewEl) {
+          previewEl.innerHTML = renderSelectedVerseBox();
+          bindConfessionListener();
+        }
+      };
+
+      manualCita.addEventListener('input', syncManualToPreview);
+      manualTexto.addEventListener('input', syncManualToPreview);
+
+      const runSearch = function () {
+        const q = queryInput.value.trim();
+        if (!q) {
+          showToast('Escribe una cita bíblica, ej. Filipenses 4:13', 'error');
+          return;
+        }
+        searchBtn.disabled = true;
+        searchBtn.textContent = '...';
+        statusEl.textContent = 'Buscando en Reina-Valera 1960...';
+
+        Api.buscarVersiculoRVR1960(q)
+          .then(function (res) {
+            if (res && res.ok) {
+              AppState.draft.versiculoCita = res.cita;
+              AppState.draft.versiculoTexto = res.texto;
+              markDraftDirty();
+              showToast('¡Encontrado! ' + res.cita, 'success');
+              renderStep3_Versiculo(container);
+            } else {
+              statusEl.textContent =
+                (res && res.message) ||
+                'No pudimos descargar esa cita automáticamente. Puedes escribirla manualmente abajo.';
+              statusEl.className = 'text-xs font-medium text-amber-700';
+            }
+          })
+          .catch(function (err) {
+            statusEl.textContent = err.message || 'Error consultando la Biblia. Puedes escribir el versículo manualmente.';
+            statusEl.className = 'text-xs font-medium text-rose-600';
+          })
+          .finally(function () {
+            searchBtn.disabled = false;
+            searchBtn.textContent = 'Buscar';
+          });
+      };
+
+      searchBtn.addEventListener('click', runSearch);
+      queryInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          runSearch();
+        }
+      });
+    }
+
+    function bindConfessionListener() {
+      const confInput = document.getElementById('step3-custom-confession');
+      if (confInput) {
+        confInput.addEventListener('input', function () {
+          AppState.draft.versiculoPersonalizado = confInput.value;
+          markDraftDirty();
+        });
+      }
+    }
+    bindConfessionListener();
+  }
+
+  function renderStep4_Fecha(container) {
+    const d = AppState.draft;
+    const quickDates = [
+      { label: 'En 3 meses', value: computeQuickDate(3, false) },
+      { label: 'En 6 meses', value: computeQuickDate(6, false) },
+      { label: 'Fin de este año', value: computeQuickDate(0, true) }
+    ];
+
+    const quickHtml = quickDates
+      .map(function (qd) {
+        const active = d.fechaLimite === qd.value;
+        const cls = active
+          ? 'border-brand-600 bg-brand-600 text-white'
+          : 'border-slate-200 bg-slate-50 text-slate-700';
+        return (
+          '<button type="button" data-date="' +
+          qd.value +
+          '" class="quick-date-btn min-h-[44px] rounded-xl border px-3 py-2 text-xs font-bold active:scale-95 transition ' +
+          cls +
+          '">' +
+          escapeHtml(qd.label) +
+          '</button>'
+        );
+      })
+      .join('');
+
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">4. Ponle una fecha límite</h2>' +
+      '<p class="mt-1 text-xs text-slate-500 italic">«Un sueño con fecha pasa a ser una META».</p>' +
+      '</div>' +
+      '<div class="grid grid-cols-1 sm:grid-cols-3 gap-2">' +
+      quickHtml +
+      '</div>' +
+      '<div>' +
+      '<label for="step4-fecha" class="block text-xs font-bold uppercase tracking-wide text-slate-600">Fecha de finalización</label>' +
+      '<input id="step4-fecha" type="date" value="' +
+      escapeHtml(d.fechaLimite) +
+      '" class="mt-1.5 min-h-[48px] w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base font-semibold text-slate-900 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15" />' +
+      '</div>' +
+      '</div>';
+
+    const dateInput = document.getElementById('step4-fecha');
+    dateInput.addEventListener('change', function () {
+      AppState.draft.fechaLimite = dateInput.value;
+      markDraftDirty();
+      renderStep4_Fecha(container);
+    });
+
+    const quickBtns = container.querySelectorAll('.quick-date-btn');
+    for (let i = 0; i < quickBtns.length; i++) {
+      quickBtns[i].addEventListener('click', function () {
+        AppState.draft.fechaLimite = this.getAttribute('data-date') || '';
+        markDraftDirty();
+        renderStep4_Fecha(container);
+      });
+    }
+  }
+
+  function renderStep5_Pasos(container) {
+    const pasos = Array.isArray(AppState.draft.pasos) ? AppState.draft.pasos : [];
+    const monthOptions = MESES_PASOS.map(function (m) {
+      const val = m === 'Sin mes fijo' ? '' : m;
+      return '<option value="' + escapeHtml(val) + '">' + escapeHtml(m) + '</option>';
+    }).join('');
+
+    const pasosListHtml =
+      pasos.length === 0
+        ? '<p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">Añade al menos un paso práctico para ir logrando tu meta.</p>'
+        : pasos
+            .map(function (p, idx) {
+              const mesBadge = p.mes
+                ? '<span class="ml-1.5 inline-block rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">' +
+                  escapeHtml(p.mes) +
+                  '</span>'
+                : '';
+              return (
+                '<div class="flex items-start justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 p-3">' +
+                '<div class="min-w-0 flex-1 break-words text-xs leading-relaxed text-slate-800">' +
+                '<span class="font-extrabold text-brand-700">' +
+                (idx + 1) +
+                '.</span> ' +
+                escapeHtml(p.texto) +
+                mesBadge +
+                '</div>' +
+                '<div class="flex items-center gap-1 shrink-0">' +
+                (idx > 0
+                  ? '<button type="button" data-move-up="' +
+                    idx +
+                    '" class="inline-flex min-w-[36px] min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-600">↑</button>'
+                  : '') +
+                (idx < pasos.length - 1
+                  ? '<button type="button" data-move-down="' +
+                    idx +
+                    '" class="inline-flex min-w-[36px] min-h-[36px] items-center justify-center rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-bold text-slate-600">↓</button>'
+                  : '') +
+                '<button type="button" data-remove-step="' +
+                idx +
+                '" class="inline-flex min-w-[36px] min-h-[36px] items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2 py-1 text-xs font-bold text-rose-600">✕</button>' +
+                '</div>' +
+                '</div>'
+              );
+            })
+            .join('');
+
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">5. Pasos para alcanzarla</h2>' +
+      '<p class="mt-1 text-xs text-slate-500">Divide tu meta en acciones concretas (puedes indicar en qué mes hacer cada paso).</p>' +
+      '</div>' +
+      '<div class="space-y-2.5 rounded-2xl border border-slate-200 bg-slate-50 p-3.5">' +
+      '<input id="step5-paso-texto" type="text" maxlength="180" placeholder="Ej. Estudiar 45 minutos cada tarde" ' +
+      'class="min-h-[44px] w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-slate-900 focus:border-brand-500 focus:outline-none" />' +
+      '<div class="flex flex-col sm:flex-row gap-2">' +
+      '<select id="step5-paso-mes" class="w-full sm:flex-1 min-w-0 min-h-[44px] rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-base sm:text-sm font-semibold text-slate-700 focus:border-brand-500 focus:outline-none">' +
+      monthOptions +
+      '</select>' +
+      '<button id="step5-btn-add" type="button" class="w-full sm:w-auto min-h-[44px] rounded-xl bg-brand-600 px-4 py-2.5 text-xs font-bold text-white active:scale-95 transition">+ Añadir paso</button>' +
+      '</div>' +
+      '</div>' +
+      '<div class="space-y-2">' +
+      pasosListHtml +
+      '</div>' +
+      '</div>';
+
+    const inputPaso = document.getElementById('step5-paso-texto');
+    const selectMes = document.getElementById('step5-paso-mes');
+    const addBtn = document.getElementById('step5-btn-add');
+
+    const addPaso = function () {
+      const txt = inputPaso.value.trim();
+      if (!txt) {
+        showToast('Escribe una acción concreta antes de añadir.', 'error');
+        inputPaso.focus();
+        return;
+      }
+      AppState.draft.pasos.push({
+        texto: txt,
+        mes: selectMes.value || ''
+      });
+      markDraftDirty();
+      renderStep5_Pasos(container);
+    };
+
+    addBtn.addEventListener('click', addPaso);
+    inputPaso.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        addPaso();
+      }
+    });
+
+    const upBtns = container.querySelectorAll('[data-move-up]');
+    for (let i = 0; i < upBtns.length; i++) {
+      upBtns[i].addEventListener('click', function () {
+        const idx = parseInt(this.getAttribute('data-move-up'), 10);
+        const tmp = AppState.draft.pasos[idx - 1];
+        AppState.draft.pasos[idx - 1] = AppState.draft.pasos[idx];
+        AppState.draft.pasos[idx] = tmp;
+        markDraftDirty();
+        renderStep5_Pasos(container);
+      });
+    }
+
+    const downBtns = container.querySelectorAll('[data-move-down]');
+    for (let i = 0; i < downBtns.length; i++) {
+      downBtns[i].addEventListener('click', function () {
+        const idx = parseInt(this.getAttribute('data-move-down'), 10);
+        const tmp = AppState.draft.pasos[idx + 1];
+        AppState.draft.pasos[idx + 1] = AppState.draft.pasos[idx];
+        AppState.draft.pasos[idx] = tmp;
+        markDraftDirty();
+        renderStep5_Pasos(container);
+      });
+    }
+
+    const removeBtns = container.querySelectorAll('[data-remove-step]');
+    for (let i = 0; i < removeBtns.length; i++) {
+      removeBtns[i].addEventListener('click', function () {
+        const idx = parseInt(this.getAttribute('data-remove-step'), 10);
+        AppState.draft.pasos.splice(idx, 1);
+        markDraftDirty();
+        renderStep5_Pasos(container);
+      });
+    }
+  }
+
+  function renderStep6_Imagenes(container) {
+    const imgs = Array.isArray(AppState.draft.imagenes) ? AppState.draft.imagenes : [];
+    const remaining = MAX_IMAGES_PER_META - imgs.length;
+
+    const gridHtml =
+      imgs.length === 0
+        ? '<p class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-xs text-slate-500">Todavía no has añadido imágenes. Puedes adjuntar 1 o 2 fotos de tu galería.</p>'
+        : '<div class="grid grid-cols-2 gap-3">' +
+          imgs
+            .map(function (img, idx) {
+              const src = img.dataUrl || '';
+              return (
+                '<div class="relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100">' +
+                (src
+                  ? '<img src="' + escapeHtml(src) + '" alt="Visualización" class="aspect-[4/3] w-full object-cover" />'
+                  : '<div class="flex aspect-[4/3] w-full items-center justify-center text-xs text-slate-500">Imagen guardada</div>') +
+                '<button type="button" data-remove-img="' +
+                idx +
+                '" class="absolute right-2 top-2 min-h-[32px] rounded-full bg-slate-900/75 px-3 py-1 text-[11px] font-bold text-white backdrop-blur-sm">Quitar</button>' +
+                '</div>'
+              );
+            })
+            .join('') +
+          '</div>';
+
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">6. Imagen de Visualización</h2>' +
+      '<p class="mt-1 text-xs text-slate-500">Pon 1 o 2 imágenes que te ayuden a visualizar tu meta y aviven tu fe (Hebreos 11:1).</p>' +
+      '</div>' +
+      '<div>' +
+      '<label for="step6-file-input" class="flex cursor-pointer flex-col items-center justify-center gap-1.5 rounded-2xl border-2 border-dashed border-brand-300 bg-brand-50/50 px-4 py-5 text-center transition hover:bg-brand-50 ' +
+      (remaining <= 0 ? 'opacity-50 pointer-events-none' : '') +
+      '">' +
+      '<span class="text-2xl">📸</span>' +
+      '<span class="text-sm font-bold text-brand-700">' +
+      (remaining > 0 ? 'Elegir foto(s) del móvil (' + imgs.length + '/' + MAX_IMAGES_PER_META + ')' : 'Límite de 2 imágenes alcanzado') +
+      '</span>' +
+      '<span class="text-[11px] text-slate-500">Máximo 2 imágenes • Se optimizan automáticamente</span>' +
+      '</label>' +
+      '<input id="step6-file-input" type="file" accept="image/*" multiple class="hidden" ' +
+      (remaining <= 0 ? 'disabled' : '') +
+      ' />' +
+      '</div>' +
+      '<p id="step6-processing" class="hidden text-center text-xs font-semibold text-brand-600">Optimizando imagen...</p>' +
+      gridHtml +
+      '</div>';
+
+    const fileInput = document.getElementById('step6-file-input');
+    const processingEl = document.getElementById('step6-processing');
+
+    fileInput.addEventListener('change', function () {
+      const files = Array.prototype.slice.call(fileInput.files || []);
+      if (files.length === 0) return;
+
+      const slots = MAX_IMAGES_PER_META - AppState.draft.imagenes.length;
+      if (slots <= 0) {
+        showToast('Solo puedes adjuntar un máximo de 2 imágenes por meta.', 'info');
+        return;
+      }
+
+      const toProcess = files.slice(0, slots);
+      if (files.length > slots) {
+        showToast('Se tomarán solo ' + slots + ' imagen(es) para no superar el máximo de 2.', 'info');
+      }
+
+      processingEl.classList.remove('hidden');
+      Promise.all(
+        toProcess.map(function (f) {
+          return compressImageFile(f, 960, 0.78);
+        })
+      )
+        .then(function (compressed) {
+          for (let i = 0; i < compressed.length; i++) {
+            AppState.draft.imagenes.push(compressed[i]);
+          }
+          markDraftDirty();
+          renderStep6_Imagenes(container);
+        })
+        .catch(function (err) {
+          showToast(err.message || 'No se pudo procesar la imagen.', 'error');
+        })
+        .finally(function () {
+          processingEl.classList.add('hidden');
+        });
+    });
+
+    const removeImgs = container.querySelectorAll('[data-remove-img]');
+    for (let i = 0; i < removeImgs.length; i++) {
+      removeImgs[i].addEventListener('click', function () {
+        const idx = parseInt(this.getAttribute('data-remove-img'), 10);
+        AppState.draft.imagenes.splice(idx, 1);
+        markDraftDirty();
+        renderStep6_Imagenes(container);
+      });
+    }
+  }
+
+  function renderStep7_Oracion(container) {
+    const d = AppState.draft;
+    container.innerHTML =
+      '<div class="space-y-4 rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm">' +
+      '<div>' +
+      '<h2 class="text-lg font-extrabold text-slate-900">7. Tu Oración Personal</h2>' +
+      '<p class="mt-1 text-xs text-slate-500">Habla con Dios con tus propias palabras, agradeciéndole y poniendo esta meta en sus manos.</p>' +
+      '</div>' +
+      '<textarea id="step7-oracion" rows="5" placeholder="Señor, gracias porque sé que Tú estás conmigo en esta meta..." ' +
+      'class="w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-base sm:text-sm leading-relaxed text-slate-900 focus:border-brand-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-500/15">' +
+      escapeHtml(d.oracion) +
+      '</textarea>' +
+      '</div>';
+
+    const textarea = document.getElementById('step7-oracion');
+    textarea.addEventListener('input', function () {
+      AppState.draft.oracion = textarea.value;
+      markDraftDirty();
+    });
+  }
+
+  // =========================================================
+  // Fase 8: Resumen Final Editable (Título + Imágenes al principio)
+  // =========================================================
+
+  function renderSummaryView(container) {
+    const d = AppState.draft;
+    const imgs = Array.isArray(d.imagenes) ? d.imagenes : [];
+    const pasos = Array.isArray(d.pasos) ? d.pasos : [];
+
+    const imagesSectionHtml =
+      imgs.length > 0
+        ? '<div class="space-y-2">' +
+          '<div class="flex items-center justify-between">' +
+          '<span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">Visualización de mi meta</span>' +
+          '<button type="button" data-edit-step="6" class="edit-block-btn text-xs font-bold text-brand-600">Editar</button>' +
+          '</div>' +
+          '<div class="' +
+          (imgs.length === 1 ? 'grid grid-cols-1' : 'grid grid-cols-1 sm:grid-cols-2 gap-3') +
+          '">' +
+          imgs
+            .map(function (img) {
+              return (
+                '<img src="' +
+                escapeHtml(img.dataUrl || '') +
+                '" alt="Visualización" class="' +
+                (imgs.length === 1 ? 'max-h-72 w-full' : 'aspect-[4/3] w-full') +
+                ' rounded-2xl border border-slate-200 object-cover shadow-sm" />'
+              );
+            })
+            .join('') +
+          '</div>' +
+          '</div>'
+        : '<div class="flex items-center justify-between rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-3">' +
+          '<span class="text-xs text-slate-500">Sin imagen de visualización</span>' +
+          '<button type="button" data-edit-step="6" class="edit-block-btn min-h-[36px] text-xs font-bold text-brand-600">+ Añadir imagen</button>' +
+          '</div>';
+
+    const pasosHtml = pasos
+      .map(function (p, idx) {
+        const mesTag = p.mes
+          ? '<span class="ml-1.5 rounded-full bg-brand-50 px-2 py-0.5 text-[10px] font-bold text-brand-700">' +
+            escapeHtml(p.mes) +
+            '</span>'
+          : '';
+        return (
+          '<li class="flex items-start gap-2 text-xs text-slate-700">' +
+          '<span class="font-bold text-brand-600">' +
+          (idx + 1) +
+          '.</span>' +
+          '<span class="min-w-0 flex-1 break-words">' +
+          escapeHtml(p.texto) +
+          mesTag +
+          '</span>' +
+          '</li>'
+        );
+      })
+      .join('');
+
+    const actionsHtml = d.saved
+      ? '<div class="space-y-2.5 pt-2">' +
+        '<div class="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-center text-xs font-bold text-emerald-800">' +
+        '✓ ¡Tu meta está guardada en el Encuentro!' +
+        '</div>' +
+        '<button id="btn-summary-pdf" type="button" class="min-h-[44px] w-full rounded-2xl bg-brand-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-brand-500/25 active:scale-[0.99] transition">' +
+        '⬇ Descargar Meta en PDF' +
+        '</button>' +
+        '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">' +
+        '<button id="btn-summary-another" type="button" class="min-h-[44px] rounded-2xl border border-brand-200 bg-brand-50 px-4 py-3 text-xs font-bold text-brand-700 active:scale-95 transition">' +
+        '+ Crear otra meta' +
+        '</button>' +
+        '<button id="btn-summary-home" type="button" class="min-h-[44px] rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs font-bold text-slate-700 active:scale-95 transition">' +
+        'Ver mis metas' +
+        '</button>' +
+        '</div>' +
+        '</div>'
+      : '<div class="space-y-2.5 pt-2">' +
+        '<button id="btn-summary-save" type="button" class="min-h-[48px] w-full rounded-2xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-4 text-base font-extrabold text-white shadow-lg shadow-emerald-500/25 active:scale-[0.99] transition">' +
+        (d.metaId ? '💾 Guardar cambios' : '✨ Guardar mi Meta') +
+        '</button>' +
+        '</div>';
+
+    container.innerHTML =
+      '<div class="space-y-4">' +
+      // Encabezado con Título + Imágenes al principio del todo
+      '<div class="rounded-3xl border border-slate-200 bg-white p-4 sm:p-6 shadow-sm space-y-4">' +
+      '<div class="flex items-start justify-between gap-2">' +
+      '<div class="min-w-0 flex-1">' +
+      '<span class="inline-block rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-bold text-brand-700">' +
+      getAreaIcon(d.area) +
+      ' ' +
+      escapeHtml(d.area) +
+      '</span>' +
+      '<h2 class="mt-2 break-words text-xl font-extrabold leading-tight text-slate-900">' +
+      escapeHtml(d.titulo) +
+      '</h2>' +
+      '</div>' +
+      '<button type="button" data-edit-step="1" class="edit-block-btn shrink-0 min-h-[36px] rounded-xl bg-slate-100 px-3 py-1 text-xs font-bold text-brand-600">Editar</button>' +
+      '</div>' +
+      imagesSectionHtml +
+      '</div>' +
+      // Declaración de fe
+      '<div class="rounded-2xl border border-amber-200 bg-faith-50 p-4 space-y-1.5">' +
+      '<div class="flex items-center justify-between">' +
+      '<span class="text-[11px] font-bold uppercase tracking-wide text-amber-800">Declaración de Fe (En presente)</span>' +
+      '<button type="button" data-edit-step="2" class="edit-block-btn min-h-[32px] text-xs font-bold text-brand-700">Editar</button>' +
+      '</div>' +
+      '<p class="break-words text-sm font-bold text-amber-950 whitespace-pre-wrap">' +
+      escapeHtml(d.declaracion) +
+      '</p>' +
+      '</div>' +
+      // Versículo
+      '<div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-1.5">' +
+      '<div class="flex items-center justify-between">' +
+      '<span class="text-[11px] font-bold uppercase tracking-wide text-brand-700">Semilla de la Palabra</span>' +
+      '<button type="button" data-edit-step="3" class="edit-block-btn min-h-[32px] text-xs font-bold text-brand-600">Editar</button>' +
+      '</div>' +
+      '<p class="break-words text-xs font-extrabold text-slate-900">' +
+      escapeHtml(d.versiculoCita) +
+      '</p>' +
+      '<p class="break-words text-xs leading-relaxed text-slate-600">"' +
+      escapeHtml(d.versiculoTexto) +
+      '"</p>' +
+      (d.versiculoPersonalizado
+        ? '<p class="break-words rounded-xl bg-indigo-50 px-3 py-2 text-xs italic text-indigo-900"><strong>Confesión:</strong> ' +
+          escapeHtml(d.versiculoPersonalizado) +
+          '</p>'
+        : '') +
+      '</div>' +
+      // Fecha
+      '<div class="flex items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-4">' +
+      '<div class="min-w-0">' +
+      '<span class="block text-[11px] font-bold uppercase tracking-wide text-slate-500">Fecha límite</span>' +
+      '<span class="text-sm font-extrabold text-slate-900">📅 ' +
+      escapeHtml(formatDatePretty(d.fechaLimite)) +
+      '</span>' +
+      '</div>' +
+      '<button type="button" data-edit-step="4" class="edit-block-btn shrink-0 min-h-[36px] text-xs font-bold text-brand-600">Editar</button>' +
+      '</div>' +
+      // Pasos
+      '<div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-2">' +
+      '<div class="flex items-center justify-between">' +
+      '<span class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Plan de acción (' +
+      pasos.length +
+      ' pasos)</span>' +
+      '<button type="button" data-edit-step="5" class="edit-block-btn min-h-[32px] text-xs font-bold text-brand-600">Editar</button>' +
+      '</div>' +
+      '<ul class="space-y-1.5">' +
+      pasosHtml +
+      '</ul>' +
+      '</div>' +
+      // Oración
+      '<div class="rounded-2xl border border-slate-200 bg-white p-4 space-y-1.5">' +
+      '<div class="flex items-center justify-between">' +
+      '<span class="text-[11px] font-bold uppercase tracking-wide text-slate-500">Mi Oración</span>' +
+      '<button type="button" data-edit-step="7" class="edit-block-btn min-h-[32px] text-xs font-bold text-brand-600">Editar</button>' +
+      '</div>' +
+      '<p class="break-words text-xs leading-relaxed text-slate-700 whitespace-pre-wrap">' +
+      escapeHtml(d.oracion) +
+      '</p>' +
+      '</div>' +
+      actionsHtml +
+      '</div>';
+
+    const editBtns = container.querySelectorAll('.edit-block-btn');
+    for (let i = 0; i < editBtns.length; i++) {
+      editBtns[i].addEventListener('click', function () {
+        const targetStep = parseInt(this.getAttribute('data-edit-step'), 10);
+        AppState.editingReturnToSummary = true;
+        goToWizardStep(targetStep);
+      });
+    }
+
+    const saveBtn = document.getElementById('btn-summary-save');
+    if (saveBtn) {
+      saveBtn.addEventListener('click', handleSaveMeta);
+    }
+    const pdfBtn = document.getElementById('btn-summary-pdf');
+    if (pdfBtn) {
+      pdfBtn.addEventListener('click', function () {
+        handleDownloadPdf(AppState.draft.metaId);
+      });
+    }
+    const anotherBtn = document.getElementById('btn-summary-another');
+    if (anotherBtn) {
+      anotherBtn.addEventListener('click', startNewMetaWizard);
+    }
+    const homeBtn = document.getElementById('btn-summary-home');
+    if (homeBtn) {
+      homeBtn.addEventListener('click', openHomeView);
+    }
+  }
+
+  // =========================================================
+  // Definición declarativa de las 7 Fases y Navegación
+  // =========================================================
+
+  const WIZARD_STEPS = [
+    {
+      step: 1,
+      shortTitle: 'Meta y Área',
+      renderFn: renderStep1_TituloArea,
+      validateFn: function () {
+        const d = AppState.draft;
+        if (!d.titulo || d.titulo.trim().length < 2) {
+          return 'Escribe un nombre claro para tu meta.';
+        }
+        if (!d.area) {
+          return 'Selecciona el área de tu meta.';
+        }
+        return '';
+      }
+    },
+    {
+      step: 2,
+      shortTitle: 'Declaración de Fe',
+      renderFn: renderStep2_Declaracion,
+      validateFn: function () {
+        const d = AppState.draft;
+        if (!d.declaracion || d.declaracion.trim().length < 3) {
+          return 'Escribe tu declaración de fe en tiempo presente.';
+        }
+        return '';
+      }
+    },
+    {
+      step: 3,
+      shortTitle: 'Palabra de Dios',
+      renderFn: renderStep3_Versiculo,
+      validateFn: function () {
+        const d = AppState.draft;
+        if (!d.versiculoCita || !d.versiculoTexto) {
+          return 'Elige un versículo del catálogo o busca/escribe uno para respaldar tu meta.';
+        }
+        return '';
+      }
+    },
+    {
+      step: 4,
+      shortTitle: 'Fecha Límite',
+      renderFn: renderStep4_Fecha,
+      validateFn: function () {
+        if (!AppState.draft.fechaLimite) {
+          return 'Elige una fecha de finalización para convertir tu sueño en meta.';
+        }
+        return '';
+      }
+    },
+    {
+      step: 5,
+      shortTitle: 'Pasos Prácticos',
+      renderFn: renderStep5_Pasos,
+      validateFn: function () {
+        const pendingInput = document.getElementById('step5-paso-texto');
+        const pendingMonth = document.getElementById('step5-paso-mes');
+        if (pendingInput && pendingInput.value.trim()) {
+          AppState.draft.pasos.push({
+            texto: pendingInput.value.trim(),
+            mes: pendingMonth ? pendingMonth.value : ''
+          });
+          pendingInput.value = '';
+          markDraftDirty();
+        }
+        if (!AppState.draft.pasos || AppState.draft.pasos.length === 0) {
+          return 'Añade al menos un paso práctico para alcanzar tu meta.';
+        }
+        return '';
+      }
+    },
+    {
+      step: 6,
+      shortTitle: 'Visualización',
+      renderFn: renderStep6_Imagenes,
+      validateFn: function () {
+        return '';
+      }
+    },
+    {
+      step: 7,
+      shortTitle: 'Oración Personal',
+      renderFn: renderStep7_Oracion,
+      validateFn: function () {
+        if (!AppState.draft.oracion || AppState.draft.oracion.trim().length < 3) {
+          return 'Escribe tu oración personal para cerrar tu meta.';
+        }
+        return '';
+      }
+    }
+  ];
+
+  function goToWizardStep(stepNumber) {
+    AppState.currentStep = stepNumber;
+    showView('view-wizard');
+
+    const progressHeader = document.getElementById('wizard-progress-header');
+    const stepBadge = document.getElementById('wizard-step-badge');
+    const stepShort = document.getElementById('wizard-step-short');
+    const progressBar = document.getElementById('wizard-progress-bar');
+    const navBar = document.getElementById('wizard-nav-bar');
+    const btnPrev = document.getElementById('btn-wizard-prev');
+    const btnNext = document.getElementById('btn-wizard-next');
+    const btnReturnSummary = document.getElementById('btn-wizard-return-summary');
+    const container = document.getElementById('wizard-step-container');
+
+    container.classList.remove('fade-slide-in');
+    void container.offsetWidth;
+    container.classList.add('fade-slide-in');
+
+    if (stepNumber === 8) {
+      AppState.editingReturnToSummary = false;
+      progressHeader.classList.remove('hidden');
+      stepBadge.textContent = 'Resumen Final';
+      stepShort.textContent = 'Revisa y guarda';
+      progressBar.style.width = '100%';
+      navBar.classList.add('hidden');
+      renderSummaryView(container);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
+    const stepDef = WIZARD_STEPS[stepNumber - 1];
+    progressHeader.classList.remove('hidden');
+    navBar.classList.remove('hidden');
+
+    stepBadge.textContent = 'Fase ' + stepDef.step + ' de 7';
+    stepShort.textContent = stepDef.shortTitle;
+    progressBar.style.width = Math.round((stepDef.step / 7) * 100) + '%';
+
+    btnPrev.classList.toggle('hidden', stepDef.step === 1 && !AppState.editingReturnToSummary);
+    btnNext.classList.toggle('hidden', AppState.editingReturnToSummary);
+    btnReturnSummary.classList.toggle('hidden', !AppState.editingReturnToSummary);
+    btnNext.textContent = stepDef.step === 7 ? 'Ver Resumen Final →' : 'Siguiente →';
+
+    stepDef.renderFn(container);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function startNewMetaWizard() {
+    AppState.draft = createEmptyDraft();
+    AppState.editingReturnToSummary = false;
+    AppState.verseTab = 'catalogo';
+    AppState.verseFilterArea = AppState.areas[0] || '';
+    clearDraftLocal();
+    goToWizardStep(1);
+  }
+
+  // =========================================================
+  // Acciones de Servidor: Guardar Meta, Detalle y PDF
+  // =========================================================
+
+  function handleSaveMeta() {
+    if (!AppState.user || !AppState.user.participantId) {
+      showToast('Primero escribe tu nombre.', 'error');
+      return;
+    }
+    const d = AppState.draft;
+    const payload = {
+      metaId: d.metaId || '',
+      participantId: AppState.user.participantId,
+      area: d.area,
+      titulo: d.titulo.trim(),
+      declaracion: d.declaracion.trim(),
+      versiculoCita: d.versiculoCita.trim(),
+      versiculoTexto: d.versiculoTexto.trim(),
+      versiculoPersonalizado: d.versiculoPersonalizado.trim(),
+      fechaLimite: d.fechaLimite,
+      pasos: d.pasos,
+      imagenes: d.imagenes,
+      oracion: d.oracion.trim()
+    };
+
+    setGlobalLoading(true, 'Guardando tu meta y fotos...');
+    Api.guardarMeta(payload)
+      .then(function (savedMeta) {
+        AppState.draft = Object.assign(createEmptyDraft(), savedMeta, { saved: true });
+        clearDraftLocal();
+
+        // Actualizar lista local de metas
+        let updated = false;
+        for (let i = 0; i < AppState.metas.length; i++) {
+          if (AppState.metas[i].metaId === savedMeta.metaId) {
+            AppState.metas[i] = savedMeta;
+            updated = true;
+            break;
+          }
+        }
+        if (!updated) {
+          AppState.metas.unshift(savedMeta);
+        }
+
+        updateHeaderUi();
+        showToast('¡Meta guardada con éxito!', 'success');
+        goToWizardStep(8);
+      })
+      .catch(function (err) {
+        showToast(err.message || 'No se pudo guardar la meta.', 'error');
+      })
+      .finally(function () {
+        setGlobalLoading(false);
+      });
+  }
+
+  function handleDownloadPdf(metaId) {
+    if (!metaId) {
+      showToast('Guarda primero tu meta para descargar el PDF.', 'info');
+      return;
+    }
+    setGlobalLoading(true, 'Generando tu PDF...');
+    Api.generarPdfMeta(metaId)
+      .then(function (res) {
+        if (res && res.base64) {
+          downloadBase64Pdf(res.base64, res.fileName);
+          showToast('PDF descargado.', 'success');
+        }
+      })
+      .catch(function (err) {
+        showToast(err.message || 'Error al generar el PDF.', 'error');
+      })
+      .finally(function () {
+        setGlobalLoading(false);
+      });
+  }
+
+  function handleOpenSavedMeta(metaId) {
+    setGlobalLoading(true, 'Cargando tu meta...');
+    Api.obtenerDetalleMeta(metaId)
+      .then(function (meta) {
+        AppState.draft = Object.assign(createEmptyDraft(), meta, { saved: true });
+        AppState.editingReturnToSummary = false;
+        goToWizardStep(8);
+      })
+      .catch(function (err) {
+        showToast(err.message || 'No se pudo abrir la meta.', 'error');
+      })
+      .finally(function () {
+        setGlobalLoading(false);
+      });
+  }
+
+  // =========================================================
+  // Vista Home y Bienvenida / Cambio de Móvil
+  // =========================================================
+
+  function openHomeView() {
+    updateHeaderUi();
+    showView('view-home');
+
+    const homeName = document.getElementById('home-user-name');
+    if (homeName && AppState.user) {
+      homeName.textContent = AppState.user.nombre;
+    }
+
+    const draftBanner = document.getElementById('home-draft-banner');
+    const localDraft = AppState.user ? loadDraftLocal(AppState.user.participantId) : null;
+    if (draftBanner) {
+      draftBanner.classList.toggle('hidden', !localDraft);
+    }
+
+    const listEl = document.getElementById('home-metas-list');
+    if (!listEl) return;
+
+    if (!AppState.metas || AppState.metas.length === 0) {
+      listEl.innerHTML =
+        '<div class="md:col-span-2 rounded-3xl border border-dashed border-slate-300 bg-white p-6 text-center">' +
+        '<p class="text-sm font-bold text-slate-700">Aún no tienes metas guardadas</p>' +
+        '<p class="mt-1 text-xs text-slate-500">Pulsa «Crear nueva meta» para comenzar tu primera meta con fe.</p>' +
+        '</div>';
+      return;
+    }
+
+    listEl.innerHTML = AppState.metas
+      .map(function (m) {
+        const pasosCount = Array.isArray(m.pasos) ? m.pasos.length : 0;
+        return (
+          '<div class="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">' +
+          '<div class="space-y-2">' +
+          '<div class="flex flex-wrap items-start justify-between gap-2">' +
+          '<div class="min-w-0 flex-1">' +
+          '<span class="inline-block rounded-full bg-brand-50 px-2.5 py-0.5 text-[10px] font-bold text-brand-700">' +
+          getAreaIcon(m.area) +
+          ' ' +
+          escapeHtml(m.area) +
+          '</span>' +
+          '<h4 class="mt-1.5 break-words text-base font-extrabold text-slate-900">' +
+          escapeHtml(m.titulo) +
+          '</h4>' +
+          '</div>' +
+          '<span class="shrink-0 rounded-xl bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">📅 ' +
+          escapeHtml(formatDatePretty(m.fechaLimite)) +
+          '</span>' +
+          '</div>' +
+          '<p class="line-clamp-2 break-words text-xs text-slate-600">' +
+          escapeHtml(m.declaracion) +
+          '</p>' +
+          '</div>' +
+          '<div class="flex flex-col gap-2.5 border-t border-slate-100 pt-3 sm:flex-row sm:items-center sm:justify-between">' +
+          '<span class="break-words text-[11px] font-medium text-slate-500">' +
+          pasosCount +
+          ' paso(s) • ' +
+          escapeHtml(m.versiculoCita || 'Sin cita') +
+          '</span>' +
+          '<div class="flex gap-2">' +
+          '<button type="button" data-open-meta="' +
+          escapeHtml(m.metaId) +
+          '" class="flex-1 sm:flex-none min-h-[40px] rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 active:scale-95 transition">Ver / Editar</button>' +
+          '<button type="button" data-pdf-meta="' +
+          escapeHtml(m.metaId) +
+          '" class="flex-1 sm:flex-none min-h-[40px] rounded-xl bg-brand-600 px-3 py-1.5 text-xs font-bold text-white active:scale-95 transition">PDF</button>' +
+          '</div>' +
+          '</div>' +
+          '</div>'
+        );
+      })
+      .join('');
+
+    const openBtns = listEl.querySelectorAll('[data-open-meta]');
+    for (let i = 0; i < openBtns.length; i++) {
+      openBtns[i].addEventListener('click', function () {
+        handleOpenSavedMeta(this.getAttribute('data-open-meta'));
+      });
+    }
+    const pdfBtns = listEl.querySelectorAll('[data-pdf-meta]');
+    for (let i = 0; i < pdfBtns.length; i++) {
+      pdfBtns[i].addEventListener('click', function () {
+        handleDownloadPdf(this.getAttribute('data-pdf-meta'));
+      });
+    }
+  }
+
+  function renderExistingUsersList(filterText) {
+    const listEl = document.getElementById('existing-users-list');
+    const wrapperEl = document.getElementById('existing-users-wrapper');
+    if (!listEl || !wrapperEl) return;
+
+    const all = AppState.participantes || [];
+    wrapperEl.classList.toggle('hidden', all.length === 0);
+
+    const q = String(filterText || '').trim().toLowerCase();
+    const filtered = all.filter(function (p) {
+      return !q || String(p.nombre || '').toLowerCase().indexOf(q) !== -1;
+    });
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<p class="py-2 text-center text-xs text-slate-400">No hay coincidencias.</p>';
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map(function (p) {
+        return (
+          '<button type="button" data-existing-pid="' +
+          escapeHtml(p.participantId) +
+          '" data-existing-name="' +
+          escapeHtml(p.nombre) +
+          '" class="existing-user-btn flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:border-brand-300 hover:bg-brand-50">' +
+          '<span>' +
+          escapeHtml(p.nombre) +
+          '</span>' +
+          '<span class="text-brand-600">Entrar →</span>' +
+          '</button>'
+        );
+      })
+      .join('');
+
+    const btns = listEl.querySelectorAll('.existing-user-btn');
+    for (let i = 0; i < btns.length; i++) {
+      btns[i].addEventListener('click', function () {
+        const pid = this.getAttribute('data-existing-pid');
+        const name = this.getAttribute('data-existing-name');
+        loginParticipant(name, pid);
+      });
+    }
+  }
+
+  function routeAfterLogin() {
+    updateHeaderUi();
+    const localDraft = AppState.user ? loadDraftLocal(AppState.user.participantId) : null;
+    if (localDraft) {
+      AppState.draft = localDraft.draft;
+      goToWizardStep(localDraft.currentStep);
+    } else if (AppState.metas.length > 0) {
+      openHomeView();
+    } else {
+      startNewMetaWizard();
+    }
+  }
+
+  function validateCurrentStep() {
+    const stepDef = WIZARD_STEPS[AppState.currentStep - 1];
+    if (!stepDef) return true;
+    const err = stepDef.validateFn();
+    if (err) {
+      showToast(err, 'error');
+      return false;
+    }
+    return true;
+  }
+
+  function loginParticipant(nombre, existingParticipantId) {
+    setGlobalLoading(true, 'Entrando a tu perfil...');
+    Api.registrarOParticipante(nombre, existingParticipantId)
+      .then(function (res) {
+        saveUser(res.participant);
+        AppState.metas = Array.isArray(res.metas) ? res.metas : [];
+        routeAfterLogin();
+      })
+      .catch(function (err) {
+        showToast(err.message || 'No pudimos iniciar sesión.', 'error');
+      })
+      .finally(function () {
+        setGlobalLoading(false);
+      });
+  }
+
+  // =========================================================
+  // Eventos Globales e Inicialización
+  // =========================================================
+
+  function bindGlobalEvents() {
+    const welcomeForm = document.getElementById('welcome-form');
+    if (welcomeForm) {
+      welcomeForm.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        const input = document.getElementById('input-participant-name');
+        const nombre = input ? input.value.trim() : '';
+        if (nombre.length < 2) {
+          showToast('Escribe tu nombre para empezar.', 'error');
+          return;
+        }
+        loginParticipant(nombre, '');
+      });
+    }
+
+    const toggleExistingBtn = document.getElementById('btn-toggle-existing-users');
+    const existingPanel = document.getElementById('existing-users-panel');
+    const chevron = document.getElementById('existing-users-chevron');
+    if (toggleExistingBtn && existingPanel) {
+      toggleExistingBtn.addEventListener('click', function () {
+        const willShow = existingPanel.classList.contains('hidden');
+        existingPanel.classList.toggle('hidden', !willShow);
+        if (chevron) chevron.textContent = willShow ? 'Ocultar' : 'Ver lista';
+      });
+    }
+
+    const searchExistingInput = document.getElementById('input-search-existing');
+    if (searchExistingInput) {
+      searchExistingInput.addEventListener('input', function () {
+        renderExistingUsersList(searchExistingInput.value);
+      });
+    }
+
+    const btnNavHome = document.getElementById('btn-nav-home');
+    if (btnNavHome) {
+      btnNavHome.addEventListener('click', openHomeView);
+    }
+
+    const btnSwitchUser = document.getElementById('btn-switch-user');
+    if (btnSwitchUser) {
+      btnSwitchUser.addEventListener('click', function () {
+        clearSavedUser();
+        updateHeaderUi();
+        renderExistingUsersList('');
+        showView('view-welcome');
+      });
+    }
+
+    const btnNewMeta = document.getElementById('btn-new-meta');
+    if (btnNewMeta) {
+      btnNewMeta.addEventListener('click', startNewMetaWizard);
+    }
+
+    const btnResumeDraft = document.getElementById('btn-resume-draft');
+    if (btnResumeDraft) {
+      btnResumeDraft.addEventListener('click', function () {
+        const saved = AppState.user ? loadDraftLocal(AppState.user.participantId) : null;
+        if (saved) {
+          AppState.draft = saved.draft;
+          AppState.editingReturnToSummary = false;
+          goToWizardStep(saved.currentStep);
+        }
+      });
+    }
+
+    const btnDiscardDraft = document.getElementById('btn-discard-draft');
+    if (btnDiscardDraft) {
+      btnDiscardDraft.addEventListener('click', function () {
+        clearDraftLocal();
+        openHomeView();
+        showToast('Borrador descartado.', 'info');
+      });
+    }
+
+    const btnPrev = document.getElementById('btn-wizard-prev');
+    if (btnPrev) {
+      btnPrev.addEventListener('click', function () {
+        if (AppState.editingReturnToSummary) {
+          goToWizardStep(8);
+          return;
+        }
+        if (AppState.currentStep > 1) {
+          goToWizardStep(AppState.currentStep - 1);
+        }
+      });
+    }
+
+    const btnNext = document.getElementById('btn-wizard-next');
+    if (btnNext) {
+      btnNext.addEventListener('click', function () {
+        if (!validateCurrentStep()) return;
+        goToWizardStep(AppState.currentStep + 1);
+      });
+    }
+
+    const btnReturnSummary = document.getElementById('btn-wizard-return-summary');
+    if (btnReturnSummary) {
+      btnReturnSummary.addEventListener('click', function () {
+        if (!validateCurrentStep()) return;
+        goToWizardStep(8);
+      });
+    }
+  }
+
+  function initApp() {
+    bindGlobalEvents();
+    const savedUser = loadSavedUser();
+
+    Api.obtenerEstadoInicial(savedUser ? savedUser.participantId : '')
+      .then(function (state) {
+        AppState.active = Boolean(state.active);
+        AppState.tituloEncuentro = state.tituloEncuentro || AppState.tituloEncuentro;
+        AppState.cierreMensaje = state.cierreMensaje || '';
+        updateHeaderUi();
+
+        if (!state.active) {
+          showClosedScreen(state.cierreMensaje);
+          return;
+        }
+
+        AppState.areas = Array.isArray(state.areas) ? state.areas : [];
+        AppState.catalogoVersiculos = Array.isArray(state.catalogoVersiculos) ? state.catalogoVersiculos : [];
+        AppState.participantes = Array.isArray(state.participantes) ? state.participantes : [];
+
+        if (state.currentUser) {
+          saveUser(state.currentUser);
+          AppState.metas = Array.isArray(state.metas) ? state.metas : [];
+          routeAfterLogin();
+        } else {
+          clearSavedUser();
+          updateHeaderUi();
+          renderExistingUsersList('');
+          showView('view-welcome');
+        }
+      })
+      .catch(function (err) {
+        showToast(err.message || 'No se pudo cargar la aplicación.', 'error');
+        showView('view-welcome');
+      });
+  }
+
+  document.addEventListener('DOMContentLoaded', initApp);
+</script>
